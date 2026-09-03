@@ -147,6 +147,17 @@ class VisualGridHuntGame:
             in self.toxic_traps
         )
 
+        # Logical facts for each tile
+        tile_facts = {}
+
+        for trap in self.toxic_traps:
+
+            tile_facts[trap] = [
+                "TargetVisible",
+                "HasDust",
+                "BloodseekerMissing"
+            ]
+            
         return {
             "agent_pos": tuple(
                 self.agent_pos

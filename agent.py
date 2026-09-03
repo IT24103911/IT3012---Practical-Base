@@ -2,19 +2,49 @@ from collections import deque
 import heapq
 import math
 
+from logic_engine import KnowledgeBase
+
+
 class SearchAgent:
-    """Goal-based search agent using BFS, DFS, UCS and A*."""
+    """Search agent using BFS, DFS, UCS and A* with a Knowledge Base."""
 
     def __init__(self):
-        self.plan = []
-        self.active_algo = "BFS"
 
-    def get_neighbors(self, state, grid_size, walls):
+        self.plan = []
+        self.active_algo = "AStar"
+
+# Knowledge Base
+
+
+        self.kb = KnowledgeBase()
+
+        self.kb.tell_rule(
+            ["TargetVisible", "HasDust"],
+            "SafeToEngage"
+        )
+
+        self.kb.tell_rule(
+            [
+                "SafeToEngage",
+                "BloodseekerMissing"
+            ],
+            "Retreat"
+        )
+
+# NEIGHBORS
+
+    def get_neighbors(
+        self,
+        state,
+        grid_size,
+        walls
+    ):
 
         x, y = state
+
         width, height = grid_size
 
-        possible_moves = [
+        moves = [
             ("Up", (x, y + 1)),
             ("Down", (x, y - 1)),
             ("Left", (x - 1, y)),
@@ -23,38 +53,48 @@ class SearchAgent:
 
         neighbors = []
 
-        for action, next_state in possible_moves:
+        for action, new_state in moves:
 
-            nx, ny = next_state
+            nx, ny = new_state
 
             if (
                 0 <= nx < width
                 and 0 <= ny < height
-                and next_state not in walls
+                and new_state not in walls
             ):
                 neighbors.append(
-                    (next_state, action)
+                    (new_state, action)
                 )
 
         return neighbors
 
-    def manhattan_distance(self, pos, goal):
-        """Calculate Manhattan Distance."""
+# HEURISTICS
+
+    def manhattan_distance(
+        self,
+        pos,
+        goal
+    ):
 
         return (
             abs(pos[0] - goal[0])
-            + abs(pos[1] - goal[1])
+            +
+            abs(pos[1] - goal[1])
         )
 
-
-    def euclidean_distance(self, pos, goal):
-        """Calculate Euclidean Distance."""
+    def euclidean_distance(
+        self,
+        pos,
+        goal
+    ):
 
         return math.sqrt(
             (pos[0] - goal[0]) ** 2
-            + (pos[1] - goal[1]) ** 2
+            +
+            (pos[1] - goal[1]) ** 2
         )
 
+# BFS
 
     def bfs_search(
         self,
@@ -64,10 +104,8 @@ class SearchAgent:
         walls
     ):
 
-        frontier = deque()
-
-        frontier.append(
-            (start, [])
+        frontier = deque(
+            [(start, [])]
         )
 
         reached = {start}
@@ -87,16 +125,20 @@ class SearchAgent:
 
                 if next_state not in reached:
 
-                    reached.add(next_state)
-
-                    new_path = path + [action]
+                    reached.add(
+                        next_state
+                    )
 
                     frontier.append(
-                        (next_state, new_path)
+                        (
+                            next_state,
+                            path + [action]
+                        )
                     )
 
         return []
 
+    # DFS
 
     def dfs_search(
         self,
@@ -127,15 +169,20 @@ class SearchAgent:
 
                 if next_state not in reached:
 
-                    reached.add(next_state)
-
-                    new_path = path + [action]
+                    reached.add(
+                        next_state
+                    )
 
                     frontier.append(
-                        (next_state, new_path)
+                        (
+                            next_state,
+                            path + [action]
+                        )
                     )
 
         return []
+
+# UCS
 
     def ucs_search(
         self,
@@ -158,8 +205,8 @@ class SearchAgent:
 
         while frontier:
 
-            cost, state, path = heapq.heappop(
-                frontier
+            cost, state, path = (
+                heapq.heappop(frontier)
             )
 
             if state == goal:
@@ -180,19 +227,45 @@ class SearchAgent:
 
                     reached[next_state] = new_cost
 
-                    new_path = path + [action]
-
                     heapq.heappush(
                         frontier,
                         (
                             new_cost,
                             next_state,
-                            new_path
+                            path + [action]
                         )
                     )
 
         return []
 
+# CHECK LOGICAL FEASIBILITY
+
+    def is_feasible(
+        self,
+        position,
+        tile_facts
+    ):
+        """
+        Ask the Knowledge Base whether a tile
+        should be treated as logically infeasible.
+        """
+
+        self.kb.clear_facts()
+
+        facts = tile_facts.get(
+            position,
+            []
+        )
+
+        for fact in facts:
+            self.kb.tell_fact(fact)
+
+        self.kb.forward_chain()
+
+        if "Retreat" in self.kb.facts:
+            return False
+
+        return True
 
     def astar_search(
         self,
@@ -200,6 +273,7 @@ class SearchAgent:
         goal_pos,
         walls,
         grid_size,
+        tile_facts,
         heuristic_type="manhattan"
     ):
 
@@ -207,7 +281,6 @@ class SearchAgent:
             heuristic = self.euclidean_distance
         else:
             heuristic = self.manhattan_distance
-
 
         frontier = []
 
@@ -235,7 +308,6 @@ class SearchAgent:
             )
         )
 
-
         while frontier:
 
             (
@@ -245,15 +317,11 @@ class SearchAgent:
                 path_taken
             ) = heapq.heappop(frontier)
 
-
             if current_pos == goal_pos:
-
                 return path_taken
 
             if current_pos in reached_states:
-
                 continue
-
 
             reached_states.add(
                 current_pos
@@ -266,7 +334,12 @@ class SearchAgent:
             ):
 
                 if next_state in reached_states:
+                    continue
 
+                if not self.is_feasible(
+                    next_state,
+                    tile_facts
+                ):
                     continue
 
                 new_g = (
@@ -284,12 +357,10 @@ class SearchAgent:
                     + new_h
                 )
 
-
                 new_path = (
                     path_taken
                     + [action]
                 )
-
 
                 heapq.heappush(
                     frontier,
@@ -303,8 +374,13 @@ class SearchAgent:
 
         return []
 
+# AGENT DECISION LOOP
 
-    def sense_and_act(self, percept):
+
+    def sense_and_act(
+        self,
+        percept
+    ):
 
         if not self.plan:
 
@@ -318,11 +394,11 @@ class SearchAgent:
             ]
 
             if not food_positions:
-
-                return "Up"
+                return "Stay"
 
             goal = min(
                 food_positions,
+
                 key=lambda food:
                 self.manhattan_distance(
                     start,
@@ -334,10 +410,16 @@ class SearchAgent:
                 percept["grid_size"]
             )
 
-
             walls = set(
                 tuple(wall)
                 for wall in percept["walls"]
+            )
+
+            tile_facts = (
+                percept.get(
+                    "tile_facts",
+                    {}
+                )
             )
 
             if self.active_algo == "BFS":
@@ -349,7 +431,6 @@ class SearchAgent:
                     walls
                 )
 
-
             elif self.active_algo == "DFS":
 
                 self.plan = self.dfs_search(
@@ -358,7 +439,6 @@ class SearchAgent:
                     grid_size,
                     walls
                 )
-
 
             elif self.active_algo == "UCS":
 
@@ -369,7 +449,6 @@ class SearchAgent:
                     walls
                 )
 
-
             elif self.active_algo == "AStar":
 
                 self.plan = self.astar_search(
@@ -377,32 +456,11 @@ class SearchAgent:
                     goal_pos=goal,
                     walls=walls,
                     grid_size=grid_size,
+                    tile_facts=tile_facts,
                     heuristic_type="manhattan"
                 )
 
         if self.plan:
-
             return self.plan.pop(0)
 
-        return "Up"
-
-
-if __name__ == "__main__":
-
-    test_agent = SearchAgent()
-
-    print(
-        "Manhattan Distance:",
-        test_agent.manhattan_distance(
-            (0, 0),
-            (3, 4)
-        )
-    )
-
-    print(
-        "Euclidean Distance:",
-        test_agent.euclidean_distance(
-            (0, 0),
-            (3, 4)
-        )
-    )
+        return "Stay"
